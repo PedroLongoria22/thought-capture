@@ -40,6 +40,39 @@ QLabel#statusLabel {{
     font-style: italic;
 }}
 
+QLabel#recIndicator {{
+    font-family: "Segoe UI";
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: {TEXT};
+}}
+
+QPushButton#saveBtn, QPushButton#deleteBtn {{
+    background-color: transparent;
+    border: 1px solid {CARD_EDGE};
+    border-radius: 8px;
+    padding: 7px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: {TEXT};
+}}
+
+QPushButton#saveBtn:hover {{
+    border-color: {ACCENT};
+    color: {ACCENT_HI};
+}}
+
+QPushButton#deleteBtn:hover {{
+    border-color: {DANGER};
+    color: {DANGER_HI};
+}}
+
+QPushButton#saveBtn:disabled, QPushButton#deleteBtn:disabled {{
+    color: {MUTED};
+    border-color: {CARD};
+}}
+
 QLabel#historyLabel {{
     color: {MUTED};
     font-size: 11px;

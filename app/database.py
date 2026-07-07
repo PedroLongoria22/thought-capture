@@ -29,6 +29,16 @@ def insert_entry(conn: sqlite3.Connection, transcript: str, language: str = "en"
     return cur.lastrowid
 
 
+def update_entry(conn: sqlite3.Connection, entry_id: int, transcript: str) -> None:
+    conn.execute("UPDATE entries SET transcript = ? WHERE id = ?", (transcript, entry_id))
+    conn.commit()
+
+
+def delete_entry(conn: sqlite3.Connection, entry_id: int) -> None:
+    conn.execute("DELETE FROM entries WHERE id = ?", (entry_id,))
+    conn.commit()
+
+
 def fetch_all(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
         "SELECT id, created_at, language, transcript FROM entries ORDER BY created_at DESC"

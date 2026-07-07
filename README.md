@@ -19,10 +19,11 @@ Built for operators who think faster than they type.
 
 ## Features
 
-- **One-click recording** — press to start, press to stop, transcription appears instantly
+- **One-click recording** — press to start, press to stop, with a live REC indicator and elapsed timer
+- **Auto-punctuation** — pause-based: Vosk's word timings turn long pauses into periods, breath pauses into commas, with sentence capitalization
 - **Fully offline** — powered by the Vosk speech recognition engine, all processing happens on your machine
 - **Persistent history** — every transcription is saved to a local SQLite database and displayed in a scrollable history panel
-- **Click to review** — click any past entry to bring it back into the main view
+- **Edit and delete** — click any past entry to review it, edit the text in place, save it back, or delete it permanently
 - **Threaded architecture** — UI stays responsive while audio is being processed in the background
 - **Dark-theme desktop UI** — PyQt6 with a central design system (`app/theme.py`), runs natively on Windows
 

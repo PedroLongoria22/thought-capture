@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from PyQt6.QtCore import QThread, pyqtSignal, Qt
+import time
+
+from PyQt6.QtCore import QThread, QTimer, pyqtSignal, Qt
 from PyQt6.QtWidgets import (
     QApplication,
+    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -15,7 +18,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.config import active_model_path
-from app.database import fetch_all, init_db, insert_entry
+from app.database import delete_entry, fetch_all, init_db, insert_entry, update_entry
 from app.recorder import Recorder
 from app.theme import record_button_style
 from app.transcriber import Transcriber
@@ -68,6 +71,11 @@ class MainWindow(QMainWindow):
         self._worker: _WorkerThread | None = None
         self._loader: _ModelLoaderThread | None = None
         self._recording = False
+        self._current_id: int | None = None
+        self._rec_started = 0.0
+        self._rec_timer = QTimer(self)
+        self._rec_timer.setInterval(500)
+        self._rec_timer.timeout.connect(self._tick_recording)
 
         self._conn = init_db()
         self._build_ui()
@@ -102,12 +110,34 @@ class MainWindow(QMainWindow):
         self._apply_btn_style(active=False)
         layout.addWidget(self._btn)
 
+        self._rec_indicator = QLabel("")
+        self._rec_indicator.setObjectName("recIndicator")
+        self._rec_indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._rec_indicator.hide()
+        layout.addWidget(self._rec_indicator)
+
         self._transcript = QTextEdit()
         self._transcript.setObjectName("transcriptBox")
         self._transcript.setPlaceholderText("Your transcription will appear here…")
-        self._transcript.setReadOnly(True)
         self._transcript.setMinimumHeight(120)
         layout.addWidget(self._transcript)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        self._save_btn = QPushButton("Save Edit")
+        self._save_btn.setObjectName("saveBtn")
+        self._save_btn.setEnabled(False)
+        self._save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._save_btn.clicked.connect(self._save_edit)
+        self._delete_btn = QPushButton("Delete Entry")
+        self._delete_btn.setObjectName("deleteBtn")
+        self._delete_btn.setEnabled(False)
+        self._delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._delete_btn.clicked.connect(self._delete_entry)
+        actions.addWidget(self._save_btn)
+        actions.addWidget(self._delete_btn)
+        actions.addStretch(1)
+        layout.addLayout(actions)
 
         history_label = QLabel("HISTORY")
         history_label.setObjectName("historyLabel")
@@ -157,14 +187,24 @@ class MainWindow(QMainWindow):
 
     def _start_recording(self) -> None:
         self._recording = True
+        self._current_id = None
+        self._save_btn.setEnabled(False)
+        self._delete_btn.setEnabled(False)
+        self._history.clearSelection()
         self._transcript.setPlaceholderText("Listening…")
         self._transcript.clear()
         self._btn.setText(self._RECORD_ACTIVE)
         self._apply_btn_style(active=True)
+        self._rec_started = time.monotonic()
+        self._rec_indicator.show()
+        self._tick_recording()
+        self._rec_timer.start()
         self._recorder.start()
 
     def _stop_recording(self) -> None:
         self._recording = False
+        self._rec_timer.stop()
+        self._rec_indicator.hide()
         self._btn.setEnabled(False)
         self._btn.setText("Transcribing…")
         pcm = self._recorder.stop()
@@ -187,6 +227,9 @@ class MainWindow(QMainWindow):
         self._transcript.setPlainText(text)
         entry_id = insert_entry(self._conn, text)
         self._prepend_history_row({"id": entry_id, "created_at": _now_str(), "transcript": text})
+        self._current_id = entry_id
+        self._save_btn.setEnabled(True)
+        self._delete_btn.setEnabled(True)
 
     def _on_transcription_error(self, msg: str) -> None:
         self._btn.setEnabled(True)
@@ -199,17 +242,66 @@ class MainWindow(QMainWindow):
             self._prepend_history_row(row)
 
     def _prepend_history_row(self, row: dict) -> None:
-        dt = row["created_at"].replace("T", "  ")
-        preview = row["transcript"][:80].replace("\n", " ")
-        if len(row["transcript"]) > 80:
-            preview += "…"
-        item = QListWidgetItem(f"{dt}    {preview}")
-        item.setData(Qt.ItemDataRole.UserRole, row["transcript"])
+        item = QListWidgetItem(_row_label(row))
+        item.setData(Qt.ItemDataRole.UserRole, dict(row))
         self._history.insertItem(0, item)
 
     def _on_history_click(self, item: QListWidgetItem) -> None:
-        full_text = item.data(Qt.ItemDataRole.UserRole)
-        self._transcript.setPlainText(full_text)
+        row = item.data(Qt.ItemDataRole.UserRole)
+        self._transcript.setPlainText(row["transcript"])
+        self._current_id = row["id"]
+        self._save_btn.setEnabled(True)
+        self._delete_btn.setEnabled(True)
+
+    def _find_history_item(self, entry_id: int) -> QListWidgetItem | None:
+        for i in range(self._history.count()):
+            item = self._history.item(i)
+            if item.data(Qt.ItemDataRole.UserRole)["id"] == entry_id:
+                return item
+        return None
+
+    def _save_edit(self) -> None:
+        if self._current_id is None:
+            return
+        text = self._transcript.toPlainText().strip()
+        if not text:
+            QMessageBox.warning(self, "Empty Entry",
+                                "The entry is empty — use Delete Entry to remove it instead.")
+            return
+        update_entry(self._conn, self._current_id, text)
+        item = self._find_history_item(self._current_id)
+        if item:
+            row = item.data(Qt.ItemDataRole.UserRole)
+            row["transcript"] = text
+            item.setData(Qt.ItemDataRole.UserRole, row)
+            item.setText(_row_label(row))
+        self._save_btn.setText("Saved ✓")
+        QTimer.singleShot(1500, lambda: self._save_btn.setText("Save Edit"))
+
+    def _delete_entry(self) -> None:
+        if self._current_id is None:
+            return
+        answer = QMessageBox.question(self, "Delete Entry",
+                                      "Delete this entry from history permanently?")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        delete_entry(self._conn, self._current_id)
+        item = self._find_history_item(self._current_id)
+        if item:
+            self._history.takeItem(self._history.row(item))
+        self._current_id = None
+        self._transcript.clear()
+        self._save_btn.setEnabled(False)
+        self._delete_btn.setEnabled(False)
+
+    def _tick_recording(self) -> None:
+        seconds = time.monotonic() - self._rec_started
+        elapsed = int(seconds)
+        # blink the dot by alternating its color every half-second tick
+        color = "#ef4444" if int(seconds * 2) % 2 == 0 else "#7f1d1d"
+        self._rec_indicator.setText(
+            f'<span style="color:{color}">●</span> REC {elapsed // 60}:{elapsed % 60:02d}'
+        )
 
     def _apply_btn_style(self, active: bool) -> None:
         self._btn.setStyleSheet(record_button_style(active))
@@ -223,3 +315,11 @@ class MainWindow(QMainWindow):
 def _now_str() -> str:
     from datetime import datetime
     return datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _row_label(row: dict) -> str:
+    dt = row["created_at"].replace("T", "  ")
+    preview = row["transcript"][:80].replace("\n", " ")
+    if len(row["transcript"]) > 80:
+        preview += "…"
+    return f"{dt}    {preview}"
