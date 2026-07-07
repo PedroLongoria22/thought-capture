@@ -1,7 +1,11 @@
 # Thought Capture — Speech-to-Text Desktop App
 
-**Author:** Pedro Longoria  
-**Built with:** Python · PyQt6 · Vosk · sounddevice · SQLite
+**Author:** Pedro Longoria
+**Built with:** Python · PyQt6 · Vosk · sounddevice · SQLite — with Claude Code as pair programmer
+
+> **[▶ Try the live browser demo](https://pedrolongoria22.github.io/thought-capture/)** — no install, just a mic and Chrome/Edge.
+
+![Thought Capture demo](docs/demo.gif)
 
 ---
 
@@ -20,7 +24,19 @@ Built for operators who think faster than they type.
 - **Persistent history** — every transcription is saved to a local SQLite database and displayed in a scrollable history panel
 - **Click to review** — click any past entry to bring it back into the main view
 - **Threaded architecture** — UI stays responsive while audio is being processed in the background
-- **Clean desktop UI** — built with PyQt6, runs natively on Windows
+- **Dark-theme desktop UI** — PyQt6 with a central design system (`app/theme.py`), runs natively on Windows
+
+---
+
+## Two Ways to Use It
+
+| | Desktop app | [Browser demo](https://pedrolongoria22.github.io/thought-capture/) |
+|---|---|---|
+| Speech engine | Vosk — 100% offline, private | Browser built-in (Chrome/Edge) |
+| History | SQLite database on your machine | localStorage in your browser |
+| Install | Python + one model download | None — click and talk |
+
+The desktop app is the real tool; the browser demo exists so you can feel it without installing anything.
 
 ---
 
@@ -28,10 +44,10 @@ Built for operators who think faster than they type.
 
 | Layer | Technology |
 |-------|-----------|
-| UI | PyQt6 |
-| Speech Recognition | Vosk (offline neural model) |
+| UI | PyQt6 (desktop) · HTML/CSS/JS (web demo) |
+| Speech Recognition | Vosk offline neural model (desktop) · Web Speech API (demo) |
 | Audio Capture | sounddevice |
-| Storage | SQLite via Python's built-in `sqlite3` |
+| Storage | SQLite (desktop) · localStorage (demo) |
 | Audio Processing | NumPy |
 
 ---
@@ -39,16 +55,20 @@ Built for operators who think faster than they type.
 ## Project Structure
 
 ```
-speech-to-text-app/
+thought-capture/
 ├── main.py               # Entry point
 ├── requirements.txt      # Dependencies
 ├── Launch.bat            # Windows launcher
 ├── models/               # Place Vosk model folder here (see setup)
+├── docs/
+│   ├── index.html        # Live browser demo (GitHub Pages)
+│   └── demo.gif          # Demo recording shown above
 └── app/
     ├── config.py         # Audio settings, model path, DB path
     ├── database.py       # SQLite init, insert, and fetch
     ├── recorder.py       # Microphone capture via sounddevice
     ├── transcriber.py    # Vosk inference wrapper
+    ├── theme.py          # Design system: palette + QSS styles
     └── main_window.py    # PyQt6 UI and application logic
 ```
 
@@ -64,13 +84,13 @@ pip install -r requirements.txt
 
 ### 2. Download a Vosk model
 
-Get the English model from [https://alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)  
+Get the English model from [https://alphacephei.com/vosk/models](https://alphacephei.com/vosk/models)
 Recommended: `vosk-model-small-en-us-0.15` (40MB, fast)
 
 Unzip it into a `models/` folder inside the project:
 
 ```
-speech-to-text-app/
+thought-capture/
 └── models/
     └── vosk-model-small-en-us-0.15/
 ```
@@ -89,7 +109,7 @@ Or double-click `Launch.bat` on Windows.
 
 I'm a hospitality executive who thinks in spoken sentences — not typed ones. I wanted a fast, private way to capture operational thoughts, ideas, and notes without reaching for a phone or dealing with cloud services. This app does exactly that.
 
-It also gave me a hands-on way to learn Python application development, threading, and working with AI/ML inference models in a real project.
+It also gave me a hands-on way to learn Python application development, threading, and working with AI/ML inference models in a real project — the kind of AI fluency I believe hospitality leadership needs and mostly doesn't have yet.
 
 ---
 
