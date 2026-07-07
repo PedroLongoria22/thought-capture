@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import QThread, pyqtSignal, Qt
-from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication,
-    QFrame,
     QLabel,
     QListWidget,
     QListWidgetItem,
@@ -19,6 +17,7 @@ from PyQt6.QtWidgets import (
 from app.config import active_model_path
 from app.database import fetch_all, init_db, insert_entry
 from app.recorder import Recorder
+from app.theme import record_button_style
 from app.transcriber import Transcriber
 
 
@@ -80,42 +79,42 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
         layout.setSpacing(14)
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setContentsMargins(24, 24, 24, 24)
+
+        title = QLabel("Thought Capture")
+        title.setObjectName("appTitle")
+        layout.addWidget(title)
+
+        tagline = QLabel("Speak it. Keep it. Offline.")
+        tagline.setObjectName("appTagline")
+        layout.addWidget(tagline)
 
         self._status_label = QLabel("Loading speech model…")
+        self._status_label.setObjectName("statusLabel")
         self._status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._status_label.setStyleSheet("color: gray; font-style: italic;")
         layout.addWidget(self._status_label)
 
         self._btn = QPushButton(self._RECORD_IDLE)
         self._btn.setEnabled(False)
         self._btn.setMinimumHeight(56)
-        self._btn.setFont(QFont("Segoe UI", 13, QFont.Weight.Bold))
         self._btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn.clicked.connect(self._toggle_recording)
         self._apply_btn_style(active=False)
         layout.addWidget(self._btn)
 
         self._transcript = QTextEdit()
+        self._transcript.setObjectName("transcriptBox")
         self._transcript.setPlaceholderText("Your transcription will appear here…")
         self._transcript.setReadOnly(True)
         self._transcript.setMinimumHeight(120)
-        self._transcript.setFont(QFont("Segoe UI", 11))
         layout.addWidget(self._transcript)
 
-        sep = QFrame()
-        sep.setFrameShape(QFrame.Shape.HLine)
-        sep.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(sep)
-
-        history_label = QLabel("History")
-        history_label.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
-        history_label.setStyleSheet("color: gray;")
+        history_label = QLabel("HISTORY")
+        history_label.setObjectName("historyLabel")
         layout.addWidget(history_label)
 
         self._history = QListWidget()
-        self._history.setFont(QFont("Segoe UI", 10))
-        self._history.setAlternatingRowColors(True)
+        self._history.setObjectName("historyList")
         self._history.setSpacing(2)
         self._history.itemClicked.connect(self._on_history_click)
         layout.addWidget(self._history, stretch=1)
@@ -213,26 +212,7 @@ class MainWindow(QMainWindow):
         self._transcript.setPlainText(full_text)
 
     def _apply_btn_style(self, active: bool) -> None:
-        if active:
-            bg, hover, text = "#c0392b", "#e74c3c", "white"
-        else:
-            bg, hover, text = "#27ae60", "#2ecc71", "white"
-        self._btn.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {bg};
-                color: {text};
-                border: none;
-                border-radius: 8px;
-                padding: 10px 24px;
-            }}
-            QPushButton:hover {{
-                background-color: {hover};
-            }}
-            QPushButton:disabled {{
-                background-color: #7f8c8d;
-                color: #bdc3c7;
-            }}
-        """)
+        self._btn.setStyleSheet(record_button_style(active))
 
     def closeEvent(self, event) -> None:
         if self._conn:
