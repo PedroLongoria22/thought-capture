@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thought Capture — Live Demo</title>
+  <style>
+    /* Same palette as the desktop app (app/theme.py) */
+    :root {
+      --bg: #12141a;
+      --card: #1c1f27;
+      --card-edge: #2a2e3a;
+      --text: #e8eaf0;
+      --muted: #8b90a0;
+      --accent: #10b981;
+      --accent-hi: #34d399;
+      --danger: #ef4444;
+      --danger-hi: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+
+    main { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+
+    h1 { font-size: 26px; }
+    .tagline { color: var(--muted); font-size: 14px; }
+
+    .notice {
+      background: var(--card);
+      border: 1px solid var(--card-edge);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .notice.error { color: var(--danger-hi); }
+
+    #recordBtn {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 14px;
+      padding: 16px 24px;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    #recordBtn:hover { background: var(--accent-hi); }
+    #recordBtn.recording { background: var(--danger); }
+    #recordBtn.recording:hover { background: var(--danger-hi); }
+    #recordBtn:disabled { background: var(--card-edge); color: var(--muted); cursor: not-allowed; }
+
+    #transcript {
+      background: var(--card);
+      border: 1px solid var(--card-edge);
+      border-radius: 10px;
+      padding: 14px;
+      min-height: 110px;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    #transcript:empty::before { content: attr(data-placeholder); color: var(--muted); font-style: italic; }
+    #transcript .interim { color: var(--muted); }
+
+    .history-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-top: 6px;
+    }
+
+    #history { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+
+    #history li {
+      background: var(--card);
+      border: 1px solid var(--card-edge);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    #history li:hover { border-color: var(--accent); }
+    #history li time { display: block; color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+
+    footer { color: var(--muted); font-size: 12px; margin-top: 12px; text-align: center; }
+    footer a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Thought Capture</h1>
+    <p class="tagline">Speak it. Keep it. — live browser demo of the desktop app</p>
+
+    <p id="notice" class="notice" hidden></p>
+
+    <button id="recordBtn">&#9679; Start Recording</button>
+
+    <div id="transcript" data-placeholder="Your transcription will appear here…"></div>
+
+    <p class="history-label">HISTORY <span style="font-weight:400">(saved in your browser only)</span></p>
+    <ul id="history"></ul>
+
+    <footer>
+      The full desktop app runs 100% offline with Vosk —
+      <a href="https://github.com/PedroLongoria22/thought-capture">see the code on GitHub</a>.
+    </footer>
+  </main>
+
+  <script>
+    const btn = document.getElementById("recordBtn");
+    const transcriptBox = document.getElementById("transcript");
+    const historyList = document.getElementById("history");
+    const notice = document.getElementById("notice");
+
+    const IDLE_LABEL = "● Start Recording";
+    const ACTIVE_LABEL = "■ Stop Recording";
+    const STORAGE_KEY = "thoughtcapture-history";
+
+    // Browser speech recognition (built into Chrome and Edge)
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      btn.disabled = true;
+      notice.hidden = false;
+      notice.classList.add("error");
+      notice.textContent = "This browser doesn't support speech recognition — try Chrome or Edge.";
+    }
+
+    let recognizing = false;
+    let finalText = "";
+    let recognition = null;
+
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+      catch { return []; }
+    }
+
+    function saveEntry(text) {
+      const entries = loadHistory();
+      entries.unshift({ at: new Date().toISOString(), text });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, 50)));
+      renderHistory();
+    }
+
+    function renderHistory() {
+      historyList.innerHTML = "";
+      for (const entry of loadHistory()) {
+        const li = document.createElement("li");
+        const time = document.createElement("time");
+        time.textContent = new Date(entry.at).toLocaleString();
+        li.appendChild(time);
+        li.appendChild(document.createTextNode(entry.text));
+        li.addEventListener("click", () => { transcriptBox.textContent = entry.text; });
+        historyList.appendChild(li);
+      }
+    }
+
+    function startRecording() {
+      finalText = "";
+      transcriptBox.textContent = "";
+      transcriptBox.dataset.placeholder = "Listening…";
+
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = "en-US";
+
+      recognition.onresult = (event) => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (result.isFinal) finalText += result[0].transcript + " ";
+          else interim += result[0].transcript;
+        }
+        transcriptBox.innerHTML = "";
+        transcriptBox.appendChild(document.createTextNode(finalText));
+        if (interim) {
+          const span = document.createElement("span");
+          span.className = "interim";
+          span.textContent = interim;
+          transcriptBox.appendChild(span);
+        }
+      };
+
+      recognition.onerror = (event) => {
+        notice.hidden = false;
+        notice.classList.add("error");
+        notice.textContent = event.error === "not-allowed"
+          ? "Microphone access was blocked — allow it in the address bar and try again."
+          : "Speech recognition error: " + event.error;
+        stopRecording(false);
+      };
+
+      recognition.onend = () => { if (recognizing) stopRecording(true); };
+
+      recognition.start();
+      recognizing = true;
+      btn.textContent = ACTIVE_LABEL;
+      btn.classList.add("recording");
+      notice.hidden = true;
+      notice.classList.remove("error");
+    }
+
+    function stopRecording(save) {
+      recognizing = false;
+      if (recognition) { recognition.onend = null; recognition.stop(); }
+      btn.textContent = IDLE_LABEL;
+      btn.classList.remove("recording");
+      transcriptBox.dataset.placeholder = "Your transcription will appear here…";
+
+      const text = finalText.trim();
+      transcriptBox.textContent = text;
+      if (save && text) saveEntry(text);
+      else if (!text) transcriptBox.dataset.placeholder = "Nothing detected — try again.";
+    }
+
+    btn.addEventListener("click", () => {
+      recognizing ? stopRecording(true) : startRecording();
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>
